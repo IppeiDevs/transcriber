@@ -1,7 +1,7 @@
 """Whisper transcription and speaker diarization.
 
-VRAM strategy matches reference/whisperx-api: keep the diarization model loaded,
-load the transcription model for one recording, then free it before diarization.
+The speaker model stays loaded. The transcription model is loaded for one
+recording, then released before speakers are assigned.
 """
 
 from __future__ import annotations
@@ -24,10 +24,17 @@ def assert_device_ready(torch_module) -> None:
     if settings.device == "cuda" and not torch_module.cuda.is_available():
         raise RuntimeError(
             "DEVICE is cuda, but this machine has no CUDA device. "
-            "Install a GPU driver, or set DEVICE=cpu and COMPUTE_TYPE=int8."
+            "Set DEVICE=cpu and COMPUTE_TYPE=float32."
         )
     if settings.device == "cpu" and settings.compute_type == "float16":
-        logger.warning("COMPUTE_TYPE=float16 does not run on CPU. Use int8.")
+        logger.warning("COMPUTE_TYPE=float16 does not run on CPU. Use float32.")
+
+
+def configure_cpu_threads(torch_module) -> None:
+    if settings.device != "cpu":
+        return
+    torch_module.set_num_threads(settings.cpu_threads)
+    logger.info("CPU inference uses %s threads", settings.cpu_threads)
 
 
 def load_diarization_model():
@@ -36,6 +43,7 @@ def load_diarization_model():
     from whisperx.diarize import DiarizationPipeline
 
     assert_device_ready(torch)
+    configure_cpu_threads(torch)
     token = settings.hf_token or get_token()
     if not token:
         raise RuntimeError(
@@ -54,12 +62,18 @@ def load_diarization_model():
 def load_whisper_model():
     import whisperx
 
-    logger.info("Loading transcription model %s", settings.whisper_model)
+    logger.info(
+        "Loading transcription model %s on %s (%s)",
+        settings.whisper_model,
+        settings.device,
+        settings.compute_type,
+    )
     return whisperx.load_model(
         settings.whisper_model,
         settings.device,
         compute_type=settings.compute_type,
         language=settings.language,
+        threads=settings.cpu_threads,
     )
 
 

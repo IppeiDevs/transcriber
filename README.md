@@ -2,9 +2,9 @@
 
 Python service that turns a phone recording into a speaker-labeled transcript and a short summary. It is a separate process from the Nest API. The dashboard still owns calls, students, and billing. This process only reads audio.
 
-The transcription path follows the working sample in `reference/whisperx-api`. The speaker model stays loaded. The transcription model is loaded for one recording, then released before speakers are assigned, so both models are not resident at the same time.
+The transcription path follows the working sample in `reference/whisperx-api`. The speaker model stays loaded. The transcription model is loaded for one recording, then released before speakers are assigned.
 
-Run it on a machine with an NVIDIA GPU. The Nest API hosts are not that machine.
+This branch is the EC2 server. That machine has 8 vCPUs and no GPU. Transcription uses Whisper `small` on `cpu` with `float32`, and PyTorch plus the Whisper runtime each use 8 threads. A recording takes about 2 minutes. The laptop GPU snapshot is the `v1` tag. The Nest API hosts are not this machine.
 
 ## Run it
 
@@ -79,30 +79,30 @@ The prompt is the summary instruction plus the transcript. A `context` field on 
 
 Long transcripts are clipped from the middle so the start and the end of the call are both sent. The cap is `SUMMARY_INPUT_CHARS` (48000).
 
-## GPU defaults
+## Server defaults
 
-These match the sample: Whisper `small`, English, `float16`, batch size 4, diarization model `pyannote/speaker-diarization-community-1`. One recording runs at a time. A long call can take several minutes, and the HTTP request stays open until it finishes.
+Whisper `small`, English, device `cpu`, compute type `float32`, `CPU_THREADS=8`, batch size 4, diarization model `pyannote/speaker-diarization-community-1`. One recording runs at a time. On the 8 vCPU server a call takes about 2 minutes, and the HTTP request stays open until it finishes.
 
-For a machine without a GPU, set `DEVICE=cpu` and `COMPUTE_TYPE=int8`. CPU is much slower and is only for a smoke test.
+`float16` does not run on CPU. Leave `COMPUTE_TYPE=float32`.
 
 Set `LANGUAGE=auto` to detect the language instead of assuming English.
 
 ## Fresh environment
 
-WhisperX needs Python 3.10, 3.11, 3.12, or 3.13. It does not install on Python 3.14. On this PC, `python` is 3.14, so create the environment with `py -3.12`.
+WhisperX needs Python 3.10, 3.11, 3.12, or 3.13. It does not install on Python 3.14. On the laptop, `python` is 3.14, so create the environment with `py -3.12`. On the EC2 host, `python3.12` is already there. See `deploy-ec2.md`.
 
 ```bat
 py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install torch==2.8.0+cu128 torchaudio==2.8.0+cu128 torchvision==0.23.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\python.exe -m pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
 ```
 
 Use `.venv\Scripts\python.exe` for install, checks, and the server. That works in Command Prompt, PowerShell, and Git Bash. Activating the environment is optional, and `python` after a failed activation is still Python 3.14.
 
-WhisperX 3.8 requires PyTorch 2.8. The default PyPI wheel for that version is CPU-only, so install the CUDA 12.8 build first. A newer NVIDIA driver can run that build. `torch.cuda.is_available()` should print `True`, and `torch.__version__` should end in `+cu128`, before the first real recording.
+WhisperX 3.8 requires PyTorch 2.8. Install the default CPU wheels from PyPI, with no CUDA index. `torch.cuda.is_available()` prints `False`. Copy `.env.example` and keep `DEVICE=cpu`, `COMPUTE_TYPE=float32`, and `CPU_THREADS=8`. A value already in the shell or in `.env` wins over the example file. The laptop `.env` is not in git.
 
-The Docker image is a starting point for a GPU host (`Dockerfile`). It is not for the Nest API's Elastic Beanstalk hosts. Pass `HF_TOKEN` at run time. The generate API has to be reachable at `OLLAMA_BASE_URL` from this process; `127.0.0.1` inside the container is not the host machine. The image stores downloaded models in `/models/huggingface`.
+The Docker image is the CPU server (`Dockerfile`). It is not for the Nest API's Elastic Beanstalk hosts. Pass `HF_TOKEN` at run time. The image sets `DEVICE=cpu`, `COMPUTE_TYPE=float32`, and `CPU_THREADS=8`. The generate API has to be reachable at `OLLAMA_BASE_URL` from this process; `127.0.0.1` inside the container is not the host machine. The image stores downloaded models in `/models/huggingface`.
 
 To install this service on the Amazon Linux GPU instance, follow `deploy-ec2.md`.
 

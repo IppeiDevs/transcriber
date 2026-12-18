@@ -44,6 +44,12 @@ async def lifespan(app: FastAPI):
         if not settings.api_key:
             logger.warning("API_KEY is empty. Set it before exposing this service.")
         logger.info(
+            "Transcription model %s on %s (%s)",
+            settings.whisper_model,
+            settings.device,
+            settings.compute_type,
+        )
+        logger.info(
             "Call summaries use %s model %s",
             settings.ollama_base_url,
             settings.ollama_model,

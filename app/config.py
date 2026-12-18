@@ -82,6 +82,7 @@ class Settings:
     whisper_model: str
     device: str
     compute_type: str
+    cpu_threads: int
     batch_size: int
     language: str | None
     diarization_model: str
@@ -106,8 +107,9 @@ def load_settings() -> Settings:
     load_local_env()
     return Settings(
         whisper_model=os.environ.get("WHISPER_MODEL", "small").strip() or "small",
-        device=os.environ.get("DEVICE", "cuda").strip() or "cuda",
-        compute_type=os.environ.get("COMPUTE_TYPE", "float16").strip() or "float16",
+        device=os.environ.get("DEVICE", "cpu").strip() or "cpu",
+        compute_type=os.environ.get("COMPUTE_TYPE", "float32").strip() or "float32",
+        cpu_threads=_read_int("CPU_THREADS", 8),
         batch_size=_read_int("BATCH_SIZE", 4),
         language=_language(),
         diarization_model=os.environ.get(

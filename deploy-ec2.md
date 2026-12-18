@@ -1,6 +1,6 @@
 # Deploy the transcriber on EC2
 
-The GPU instance starts with the NVIDIA driver, CUDA, and Python 3.12. WhisperX, the speaker model, and this app are not on the image. Install them on the instance. The Nest API does not send recordings here yet. This guide gets the service running so a recording can be uploaded from your own machine.
+The server has 8 vCPUs and no GPU. Python 3.12 is on the image. WhisperX, the speaker model, and this app are not. Install them on the instance and run Whisper `small` on CPU with `float32`. A recording takes about 2 minutes. The Nest API does not send recordings here yet. This guide gets the service running so a recording can be uploaded from your own machine.
 
 The instance charges while it is running. Stopping it stops the hourly charge. The root disk keeps its charge.
 
@@ -15,16 +15,18 @@ Current host:
 | Login user | `ec2-user` |
 | App directory | `/opt/transcriber` |
 
+The app on this branch does not use a GPU. Keep `DEVICE=cpu` and `COMPUTE_TYPE=float32` in `.env` even if the instance image includes a GPU driver.
+
 ## 1. Open a shell on the instance
 
 In the EC2 console, select the instance, choose **Connect**, then **Session Manager**, then **Connect**.
 
 If Session Manager says you are not authorized, use the **SSH client** tab on that same page. It shows the `ssh` command and the key file chosen at launch.
 
-## 2. Confirm the GPU, then install ffmpeg
+## 2. Confirm the CPUs, then install ffmpeg
 
 ```bash
-nvidia-smi
+nproc
 df -h /
 python3.12 --version
 sudo dnf install -y git python3.12 python3.12-pip tar
@@ -33,11 +35,11 @@ sudo dnf install -y ffmpeg-free
 ffmpeg -version
 ```
 
-`nvidia-smi` should show one NVIDIA L4. `df` should show at least 30 GiB free. The PyTorch download is about 3.5 GiB, and the models need several more. `ffmpeg` must print a version. The app refuses to start without it.
+`nproc` should print `8`. `df` should show at least 30 GiB free. The CPU PyTorch wheels are smaller than a CUDA build, and the models still need several GiB. `ffmpeg` must print a version. The app refuses to start without it.
 
 ## 3. Copy the code from your PC
 
-Do not copy the Windows `.venv` folder. On your PC, in PowerShell:
+Do not copy the Windows `.venv` folder. Pack the `ec2-cpu` branch. On your PC, in PowerShell:
 
 ```powershell
 cd C:\Users\barba\OneDrive\Documents\Ippei\ippei-dashboard\transcriber
@@ -58,18 +60,18 @@ cd /opt/transcriber
 
 ## 4. Install PyTorch and WhisperX
 
-The image's CUDA is 13.2. WhisperX needs PyTorch 2.8, so install the CUDA 12.8 wheel first. The driver already on the machine can run that wheel. A normal PyTorch install pulls a CPU-only build, and the GPU then sits idle.
+WhisperX needs PyTorch 2.8. This host has no GPU, so install the CPU wheels from PyPI. Do not pass a CUDA index.
 
 ```bash
 cd /opt/transcriber
 python3.12 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install torch==2.8.0+cu128 torchaudio==2.8.0+cu128 torchvision==0.23.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+.venv/bin/python -m pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
 ```
 
-The last line must print `2.8.0+cu128` and `True`.
+The last line must print `2.8.0` and `False`.
 
 ## 5. Put the Hugging Face token on the server
 
@@ -83,7 +85,7 @@ cp .env.example .env
 nano .env
 ```
 
-Set `HF_TOKEN` to that token. Transcription still works when the local generate API is not running; `summary` stays empty and `summary_error` is set. Leave `API_KEY` empty while only you can reach the port. Keep the token on the server. Do not commit `.env`.
+Set `HF_TOKEN` to that token. `.env.example` already sets `DEVICE=cpu`, `COMPUTE_TYPE=float32`, `CPU_THREADS=8`, and `WHISPER_MODEL=small`. Leave those in place. Transcription still works when the local generate API is not running; `summary` stays empty and `summary_error` is set. Leave `API_KEY` empty while only you can reach the port. Keep the token on the server. Do not commit `.env`.
 
 ## 6. Start it once and watch the first download
 
