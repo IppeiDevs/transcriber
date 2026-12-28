@@ -130,8 +130,12 @@ Pushes to `main` run `.github/workflows/deploy-main.yml`. Pull requests into `ma
 Store these repository secrets:
 
 - `RUNPOD_SSH_KEY`
-- `RUNPOD_HOST`
+- `RUNPOD_AUTH_TOKEN`
+- `RUNPOD_ID`
 - `RUNPOD_USER`
-- `RUNPOD_PORT`
 
-`RUNPOD_HOST` and `RUNPOD_PORT` must match the current pod SSH command. Update them if the pod is replaced. The pod needs full SSH on a public IP. Keep `/workspace/transcriber/.venv` on the server. GitHub Actions connects with true SSH, so the deploy script loads pod environment variables from `/etc/rp_environment` and `/proc/1/environ` before it reads `API_KEY` or starts uvicorn. `.env` still fills any missing values. The workflow does not copy `.env` and does not reinstall PyTorch. It also skips `pip install` when `requirements.txt` is unchanged and the existing packages still import. After pip, it checks that CUDA PyTorch is still installed. The first CI deploy expects the manual install in this guide to already be done, with the new `/processor` API running. Set `TRANSCRIBER_SERVER_ID` to a stable value such as `runpod-transcriber` so a new pod hostname does not lose the pause flag.
+`RUNPOD_AUTH_TOKEN` is a RunPod API key. `RUNPOD_ID` is the pod id. Before SSH, the workflow calls `GET https://api.runpod.io/v2/pods/$RUNPOD_ID` and reads `ssh.direct.host`, `ssh.direct.port`, and `ssh.direct.username`. It also checks `runtime.ports` for the `tcp` mapping whose private port is `22`, and uses that public IP and port. HTTP ports use a different address and are ignored. `RUNPOD_USER` is only a fallback if the API username is empty. `RUNPOD_SSH_KEY` is the private key.
+
+Do not use the basic SSH proxy `ssh.runpod.io`. Deploy needs `ssh.direct` from the API, which is the public IP and mapped `22/tcp` port. If the deploy log says `Your SSH client doesn't support PTY`, the pod is only reachable through the proxy.
+
+The pod needs a public IP, TCP port 22 exposed, and the SSH daemon running. Keep `/workspace/transcriber/.venv` on the server. GitHub Actions connects with true SSH, so the deploy script loads pod environment variables from `/etc/rp_environment` and `/proc/1/environ` before it reads `API_KEY` or starts uvicorn. `.env` still fills any missing values. The workflow does not copy `.env` and does not reinstall PyTorch. It also skips `pip install` when `requirements.txt` is unchanged and the existing packages still import. After pip, it checks that CUDA PyTorch is still installed. The first CI deploy expects the manual install in this guide to already be done, with the new `/processor` API running. Set `TRANSCRIBER_SERVER_ID` to a stable value such as `runpod-transcriber` so a new pod hostname does not lose the pause flag.
