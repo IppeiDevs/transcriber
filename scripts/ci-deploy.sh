@@ -88,7 +88,8 @@ ssh "${SSH_OPTS[@]}" "${REMOTE}" \
 ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p '${APP_DIR}/scripts'"
 
 # Copy the deploy script first so pause can run before application files change.
-rsync -az \
+# /workspace is a network volume, so skip owner/group changes that the mount rejects.
+rsync -az --no-owner --no-group \
   -e "${RSYNC_SSH}" \
   ./scripts/remote-deploy.sh \
   "${REMOTE}:${APP_DIR}/scripts/remote-deploy.sh"
@@ -97,7 +98,7 @@ ssh "${SSH_OPTS[@]}" "${REMOTE}" \
   "bash '${APP_DIR}/scripts/remote-deploy.sh' prepare"
 PREPARED=1
 
-rsync -az --delete \
+rsync -az --no-owner --no-group --delete \
   --exclude '.git/' \
   --exclude '.github/' \
   --exclude '.venv/' \
