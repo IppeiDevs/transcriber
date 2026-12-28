@@ -8,8 +8,13 @@ from pathlib import Path
 from urllib.parse import quote
 
 
+def _env_missing(environ: dict[str, str], key: str) -> bool:
+    raw = environ.get(key)
+    return raw is None or str(raw).strip() == ""
+
+
 def apply_env_file(path: Path, environ: dict[str, str]) -> None:
-    """Copy KEY=VALUE lines into environ without overriding keys already set."""
+    """Fill missing or empty keys from a .env file. OS values already set win."""
     if not path.is_file():
         return
 
@@ -28,7 +33,7 @@ def apply_env_file(path: Path, environ: dict[str, str]) -> None:
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
             value = value[1:-1]
-        if key and key not in environ:
+        if key and _env_missing(environ, key):
             environ[key] = value
 
 

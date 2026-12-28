@@ -44,9 +44,9 @@ Use the SSH host and port from the pod details page.
 On the pod:
 
 ```bash
-mkdir -p /opt/transcriber
-tar -xzf /root/transcriber-src.tgz -C /opt/transcriber
-cd /opt/transcriber
+mkdir -p /workspace/transcriber
+tar -xzf /root/transcriber-src.tgz -C /workspace/transcriber
+cd /workspace/transcriber
 ```
 
 ## 4. Install PyTorch and WhisperX
@@ -54,7 +54,7 @@ cd /opt/transcriber
 WhisperX needs PyTorch 2.8. Install the CUDA 12.8 wheel first. A normal PyTorch install pulls a CPU-only build, and the GPU then sits idle.
 
 ```bash
-cd /opt/transcriber
+cd /workspace/transcriber
 python3.12 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install torch==2.8.0+cu128 torchaudio==2.8.0+cu128 torchvision==0.23.0+cu128 --index-url https://download.pytorch.org/whl/cu128
@@ -71,17 +71,17 @@ On huggingface.co, open `pyannote/speaker-diarization-community-1` and accept it
 On the pod:
 
 ```bash
-cd /opt/transcriber
+cd /workspace/transcriber
 cp .env.example .env
 nano .env
 ```
 
-Set `HF_TOKEN` to that token. `.env.example` already sets `DEVICE=cuda`, `COMPUTE_TYPE=float16`, `BATCH_SIZE=4`, `WHISPER_MODEL=small`, and `LANGUAGE=en`. Leave those in place. Set `MONGODB_URI`, `MONGODB_USER`, `MONGODB_PASS`, `MONGODB_AUTH_SOURCE`, and `MONGODB_DB_NAME` for the transcriber cluster, and allow this pod's IP in Atlas network access. Jobs, transcripts, and the server heartbeat are stored there, so they remain after the pod is stopped. Finished jobs older than 7 days are deleted automatically (`JOB_RETENTION_HOURS=168`). Queued recordings are stored on the pod disk under `AUDIO_DIR`, or in S3 when `AUDIO_STORAGE=s3`. Put `AUDIO_DIR` on the volume disk if queued files must survive a pod restart. Set a long random `API_KEY` before the public RunPod URL can reach the port. Keep the token on the server. Do not commit `.env`.
+Set `HF_TOKEN` to that token. `.env.example` already sets `DEVICE=cuda`, `COMPUTE_TYPE=float16`, `BATCH_SIZE=4`, `WHISPER_MODEL=small`, and `LANGUAGE=en`. Leave those in place. Set `MONGODB_URI`, `MONGODB_USER`, `MONGODB_PASS`, `MONGODB_AUTH_SOURCE`, and `MONGODB_DB_NAME` for the transcriber cluster, and allow this pod's IP in Atlas network access. Jobs, transcripts, and the server heartbeat are stored there, so they remain after the pod is stopped. Finished jobs older than 7 days are deleted automatically (`JOB_RETENTION_HOURS=168`). Queued recordings are stored on the pod disk under `AUDIO_DIR`, or in S3 when `AUDIO_STORAGE=s3`. Put `AUDIO_DIR` on the volume disk if queued files must survive a pod restart. Set a long random `API_KEY` before the public RunPod URL can reach the port. Keep the token on the server. Do not commit `.env`. If the pod environment already sets `HF_TOKEN`, `API_KEY`, and the MongoDB variables, those OS values are used first and `.env` is optional.
 
 ## 6. Start it once and watch the first download
 
 ```bash
-cd /opt/transcriber
+cd /workspace/transcriber
 .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -98,7 +98,7 @@ When `API_KEY` is set, send `Authorization: Bearer <API_KEY>` on every route exc
 After that test works, stop the manual process with Ctrl+C and keep the process running with a restart loop or the pod's start command:
 
 ```bash
-cd /opt/transcriber
+cd /workspace/transcriber
 .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -122,3 +122,16 @@ curl -X POST "http://127.0.0.1:8000/processor/resume" -H "Authorization: Bearer 
 ```
 
 If `API_KEY` is empty, omit the Authorization header. You can also set `processor_mode` to `paused` or `running` on this server's `server_status` document. Keep `TRANSCRIBER_SERVER_ID` the same across deploys so the new process reads that same document.
+
+## GitHub Actions deploy
+
+Pushes to `main` run `.github/workflows/deploy-main.yml`. Pull requests into `main` run the unit tests only. After tests pass, the deploy job pauses the processor, waits until `ready_to_deploy` is true, copies this repo to `/workspace/transcriber` over SSH, restarts uvicorn, and resumes the queue.
+
+Store these repository secrets:
+
+- `RUNPOD_SSH_KEY`
+- `RUNPOD_HOST`
+- `RUNPOD_USER`
+- `RUNPOD_PORT`
+
+`RUNPOD_HOST` and `RUNPOD_PORT` must match the current pod SSH command. Update them if the pod is replaced. The pod needs full SSH on a public IP. Keep `/workspace/transcriber/.venv` on the server. GitHub Actions connects with true SSH, so the deploy script loads pod environment variables from `/etc/rp_environment` and `/proc/1/environ` before it reads `API_KEY` or starts uvicorn. `.env` still fills any missing values. The workflow does not copy `.env` and does not reinstall PyTorch. It also skips `pip install` when `requirements.txt` is unchanged and the existing packages still import. After pip, it checks that CUDA PyTorch is still installed. The first CI deploy expects the manual install in this guide to already be done, with the new `/processor` API running. Set `TRANSCRIBER_SERVER_ID` to a stable value such as `runpod-transcriber` so a new pod hostname does not lose the pause flag.

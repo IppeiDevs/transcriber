@@ -1,0 +1,56 @@
+name: Test and deploy main
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: transcriber-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Use Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install mongomock fastapi uvicorn python-multipart httpx pymongo dnspython boto3
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install deploy tools
+        run: sudo apt-get update && sudo apt-get install -y rsync openssh-client
+
+      - name: Deploy to RunPod
+        env:
+          RUNPOD_SSH_KEY: ${{ secrets.RUNPOD_SSH_KEY }}
+          RUNPOD_HOST: ${{ secrets.RUNPOD_HOST }}
+          RUNPOD_USER: ${{ secrets.RUNPOD_USER }}
+          RUNPOD_PORT: ${{ secrets.RUNPOD_PORT }}
+        run: bash scripts/ci-deploy.sh

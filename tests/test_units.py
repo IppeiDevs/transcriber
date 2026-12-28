@@ -133,7 +133,7 @@ class EnvFileTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            environ = {"BATCH_SIZE": "4"}
+            environ = {"BATCH_SIZE": "4", "API_KEY": ""}
 
             apply_env_file(path, environ)
 
@@ -141,6 +141,11 @@ class EnvFileTests(unittest.TestCase):
         self.assertEqual(environ["API_KEY"], "local-secret")
         self.assertEqual(environ["BATCH_SIZE"], "4")
         self.assertNotIn("NOT_A_PAIR", environ)
+
+    def test_missing_env_file_leaves_os_values_unchanged(self):
+        environ = {"HF_TOKEN": "from-os"}
+        apply_env_file(Path("missing.env"), environ)
+        self.assertEqual(environ["HF_TOKEN"], "from-os")
 
     def test_build_mongo_uri_adds_user_password_and_auth_source(self):
         uri = build_mongo_uri(

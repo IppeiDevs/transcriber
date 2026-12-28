@@ -15,7 +15,7 @@ cd C:\Users\barba\OneDrive\Documents\Ippei\ippei-dashboard\transcriber
 .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Create `.venv` first if that folder is missing. See Fresh environment. Copy `.env.example` to `.env` before the first start.
+Create `.venv` first if that folder is missing. See Fresh environment. Copy `.env.example` to `.env` before the first start, unless the process environment already provides the secrets. A variable already set in the OS is used first. `.env` fills only missing or empty values.
 
 `ffmpeg` must be on `PATH`. The diarization model requires a Hugging Face token whose account has accepted `pyannote/speaker-diarization-community-1`. Put that token in `HF_TOKEN` when the Hugging Face CLI is not already logged in. Set `MONGODB_URI`, `MONGODB_USER`, `MONGODB_PASS`, `MONGODB_AUTH_SOURCE`, and `MONGODB_DB_NAME` the same way as the backend. The GPU server can be stopped; queued jobs, transcripts, and the last heartbeat stay in MongoDB.
 
@@ -131,7 +131,7 @@ WhisperX 3.8 requires PyTorch 2.8. The default PyPI wheel for that version is CP
 
 The Docker image is a GPU host (`Dockerfile`). It is not for the Nest API's Elastic Beanstalk hosts. Pass `HF_TOKEN` at run time, and start the container with GPU access. The image sets `DEVICE=cuda`, `COMPUTE_TYPE=float16`, `BATCH_SIZE=4`, `WHISPER_MODEL=small`, and `LANGUAGE=en`. The image stores downloaded models in `/models/huggingface` and queued audio in `/data/audio`. Mount those folders on persistent disk. Jobs and transcripts live in MongoDB, so they remain available when the GPU server is stopped. Use `AUDIO_STORAGE=s3` if queued recordings must survive replacing the GPU machine.
 
-To install this service on the RunPod GPU server, follow `deploy-runpod.md`.
+To install this service on the RunPod GPU server, follow `deploy-runpod.md`. After that install, a merge into `main` can deploy with GitHub Actions.
 
 ## Tests
 
