@@ -49,25 +49,19 @@ async def write_upload(upload: UploadFile, max_bytes: int) -> tuple[str, str]:
 async def download_audio(
     url: str,
     *,
-    username: str | None,
-    password: str | None,
     max_bytes: int,
     timeout_seconds: float,
     allow_private: bool,
 ) -> tuple[str, str]:
     current = validate_audio_url(url, allow_private=allow_private)
-    original_host = (urlparse(current).hostname or "").lower()
     timeout = httpx.Timeout(timeout_seconds)
 
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         for _ in range(MAX_REDIRECTS + 1):
             host = (urlparse(current).hostname or "").lower()
-            auth = None
-            if username and host == original_host:
-                auth = httpx.BasicAuth(username, password or "")
 
             try:
-                async with client.stream("GET", current, auth=auth) as response:
+                async with client.stream("GET", current) as response:
                     if response.status_code in REDIRECTS:
                         location = response.headers.get("location")
                         if not location:

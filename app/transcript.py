@@ -50,6 +50,30 @@ def render_paragraphs(segments: list[dict]) -> str:
     return "\n".join(f"{speaker}: {' '.join(parts)}" for speaker, parts in turns)
 
 
+def job_result_payload(
+    *,
+    job_id: str,
+    filename: str,
+    result: dict | None,
+    chosen: str,
+) -> dict:
+    outcome = result or {}
+    segments = outcome.get("segments") or []
+    payload = {
+        "job_id": job_id,
+        "filename": filename,
+        "language": outcome.get("language"),
+        "duration_seconds": outcome.get("duration_seconds"),
+        "speakers": outcome.get("speakers") or [],
+    }
+    if chosen == "paragraph":
+        payload["transcript"] = render_paragraphs(segments)
+        return payload
+    payload["segments"] = segments
+    payload["transcript"] = outcome.get("transcript") or ""
+    return payload
+
+
 def normalize_transcript_format(value: str | None) -> str:
     cleaned = (value or "").strip().lower()
     if cleaned in {"", "segments", "segment"}:
@@ -72,19 +96,3 @@ def duration_seconds(segments: list[dict]) -> float:
     if not segments:
         return 0.0
     return round(max(float(segment["end"]) for segment in segments), 3)
-
-
-def clip_transcript(text: str, limit: int) -> str:
-    if limit < 1:
-        raise ValueError("limit must be positive")
-    if len(text) <= limit:
-        return text
-
-    marker = "\n...[middle of the call omitted]...\n"
-    if limit <= len(marker) + 2:
-        return text[:limit]
-
-    body = limit - len(marker)
-    head = body // 2
-    tail = body - head
-    return text[:head] + marker + text[-tail:]

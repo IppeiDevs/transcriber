@@ -73,21 +73,53 @@ def validate_audio_url(
     resolve: bool = True,
     allow_private: bool = False,
 ) -> str:
+    return validate_public_http_url(
+        url,
+        kind="Audio URL",
+        resolve=resolve,
+        allow_private=allow_private,
+        credential_detail=(
+            "Remove credentials from the audio URL and send them as form fields."
+        ),
+    )
+
+
+def validate_callback_url(
+    url: str,
+    *,
+    resolve: bool = True,
+    allow_private: bool = False,
+) -> str:
+    return validate_public_http_url(
+        url,
+        kind="Callback URL",
+        resolve=resolve,
+        allow_private=allow_private,
+        credential_detail="Remove credentials from the callback URL.",
+    )
+
+
+def validate_public_http_url(
+    url: str,
+    *,
+    kind: str,
+    resolve: bool = True,
+    allow_private: bool = False,
+    credential_detail: str,
+) -> str:
     if not isinstance(url, str) or not url.strip():
-        raise AudioInputError("Audio URL is required.")
+        raise AudioInputError(f"{kind} is required.")
 
     cleaned = url.strip()
     parsed = urlparse(cleaned)
     if parsed.scheme not in {"http", "https"}:
-        raise AudioInputError("Audio URL must start with http:// or https://.")
+        raise AudioInputError(f"{kind} must start with http:// or https://.")
     if parsed.username or parsed.password:
-        raise AudioInputError(
-            "Remove credentials from the audio URL and send them as form fields."
-        )
+        raise AudioInputError(credential_detail)
 
     host = parsed.hostname
     if not host:
-        raise AudioInputError("Audio URL is missing a host.")
+        raise AudioInputError(f"{kind} is missing a host.")
 
     lowered = host.lower()
     blocked_name = (
@@ -96,7 +128,7 @@ def validate_audio_url(
         or lowered.endswith(".internal")
     )
     if blocked_name and not allow_private:
-        raise AudioInputError("Audio URL host is not allowed.")
+        raise AudioInputError(f"{kind} host is not allowed.")
 
     if blocked_name and allow_private:
         return cleaned
@@ -104,9 +136,12 @@ def validate_audio_url(
     if not resolve and not _is_ip(host):
         return cleaned
 
-    ips = _ips_for_host(host)
+    try:
+        ips = _ips_for_host(host)
+    except AudioInputError as exc:
+        raise AudioInputError(f"{kind} host could not be resolved.") from exc
     if not allow_private and any(ip_is_blocked(ip) for ip in ips):
-        raise AudioInputError("Audio URL host is not allowed.")
+        raise AudioInputError(f"{kind} host is not allowed.")
     return cleaned
 
 

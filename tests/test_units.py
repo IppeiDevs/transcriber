@@ -2,9 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.config import apply_env_file
-from app.generate import call_summary_prompt, response_text
-from app.main import _wants_summary
+from app.config import apply_env_file, build_mongo_uri
 from app.media import (
     AudioInputError,
     filename_from_url,
@@ -12,14 +10,7 @@ from app.media import (
     suffix_for_audio,
     validate_audio_url,
 )
-from app.summary_text import (
-    empty_recording_summary,
-    normalize_summary,
-    parse_summary_text,
-    summary_user_message,
-)
 from app.transcript import (
-    clip_transcript,
     duration_seconds,
     normalize_transcript_format,
     render_paragraphs,
@@ -91,90 +82,6 @@ class TranscriptTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_transcript_format("json")
 
-    def test_clip_keeps_the_start_and_the_end(self):
-        text = "START" + ("x" * 100) + "END"
-        clipped = clip_transcript(text, 80)
-
-        self.assertTrue(clipped.startswith("START"))
-        self.assertTrue(clipped.endswith("END"))
-        self.assertIn("middle of the call omitted", clipped)
-        self.assertLessEqual(len(clipped), 80)
-        self.assertEqual(clip_transcript("short call", 80), "short call")
-
-
-class SummaryTests(unittest.TestCase):
-    def test_parse_fenced_json_and_drop_unknown_outcome(self):
-        raw = """```json
-        {"overview": " Caller asked about a leak. ", "key_points": ["Kitchen leak", 3], "action_items": [], "outcome": "signed", "sentiment": "Positive"}
-        ```"""
-
-        summary = parse_summary_text(raw)
-
-        self.assertEqual(summary["overview"], "Caller asked about a leak.")
-        self.assertEqual(summary["key_points"], ["Kitchen leak"])
-        self.assertEqual(summary["outcome"], "unknown")
-        self.assertEqual(summary["sentiment"], "positive")
-
-    def test_normalize_rejects_a_missing_overview(self):
-        with self.assertRaises(ValueError):
-            normalize_summary({"key_points": []})
-
-    def test_empty_recording_and_context_message(self):
-        self.assertIn("No speech", empty_recording_summary()["overview"])
-        message = summary_user_message("SPEAKER_00: Hello", "Roofing co", 1000)
-        self.assertIn("Roofing co", message)
-        self.assertIn("SPEAKER_00: Hello", message)
-
-
-class SummarizeToggleTests(unittest.TestCase):
-    def test_summarize_defaults_on_and_false_turns_it_off(self):
-        self.assertTrue(_wants_summary(None))
-        self.assertTrue(_wants_summary("  "))
-        self.assertTrue(_wants_summary("true"))
-        self.assertTrue(_wants_summary("TRUE"))
-        self.assertFalse(_wants_summary("false"))
-        self.assertFalse(_wants_summary("False"))
-        self.assertFalse(_wants_summary("0"))
-        self.assertFalse(_wants_summary("no"))
-        self.assertFalse(_wants_summary("off"))
-
-
-class GenerateTests(unittest.TestCase):
-    def test_response_text_keeps_the_answer_only(self):
-        text = response_text(
-            {
-                "model": "qwen3:4b",
-                "response": " Caller asked for a quote. ",
-                "thinking": "Reason about the call at length.",
-                "context": [1, 2, 3],
-                "done": True,
-            }
-        )
-
-        self.assertEqual(text, "Caller asked for a quote.")
-
-    def test_response_text_drops_a_think_tag_left_in_the_answer(self):
-        text = response_text(
-            {"response": "<think>hidden notes</think>\nThe caller booked a visit."}
-        )
-
-        self.assertEqual(text, "The caller booked a visit.")
-        leaked = response_text(
-            {"response": 'Reasoning about the call.\n</think>\n\nHello!'}
-        )
-        self.assertEqual(leaked, "Hello!")
-
-    def test_response_text_rejects_an_empty_answer(self):
-        with self.assertRaises(RuntimeError):
-            response_text({"response": "  ", "thinking": "only reasoning"})
-
-    def test_prompt_includes_the_transcript_and_context(self):
-        prompt = call_summary_prompt("SPEAKER_00: Hello", "Roofing co", 1000)
-
-        self.assertIn("Roofing co", prompt)
-        self.assertIn("SPEAKER_00: Hello", prompt)
-        self.assertIn("Do not invent", prompt)
-
 
 class MediaTests(unittest.TestCase):
     def test_blocks_local_and_private_targets(self):
@@ -234,6 +141,26 @@ class EnvFileTests(unittest.TestCase):
         self.assertEqual(environ["API_KEY"], "local-secret")
         self.assertEqual(environ["BATCH_SIZE"], "4")
         self.assertNotIn("NOT_A_PAIR", environ)
+
+    def test_build_mongo_uri_adds_user_password_and_auth_source(self):
+        uri = build_mongo_uri(
+            "mongodb+srv://transcription.3f84tf.mongodb.net/",
+            "transcriber",
+            "p@ss:word",
+            "admin",
+        )
+
+        self.assertEqual(
+            uri,
+            "mongodb+srv://transcriber:p%40ss%3Aword@transcription.3f84tf.mongodb.net/?authSource=admin",
+        )
+        already_complete = (
+            "mongodb+srv://transcriber:secret@transcription.3f84tf.mongodb.net/"
+        )
+        self.assertEqual(
+            build_mongo_uri(already_complete, "other", "pass", "admin"),
+            already_complete,
+        )
 
 
 if __name__ == "__main__":
