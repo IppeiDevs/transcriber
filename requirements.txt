@@ -1,0 +1,12 @@
+# Install torch==2.8.0+cu128 (and matching torchaudio/torchvision) before this
+# file on a GPU machine. WhisperX pins torch 2.8 and will install the CPU wheel
+# from PyPI when that CUDA build is not already present. See the README.
+fastapi>=0.115.6
+uvicorn>=0.34.0
+python-multipart>=0.0.20
+httpx>=0.28.1
+whisperx>=3.3.1
+huggingface_hub>=0.26.2
+pymongo>=4.10.1
+dnspython>=2.7.0
+boto3>=1.35.0
