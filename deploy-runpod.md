@@ -134,7 +134,7 @@ Store these repository secrets:
 - `RUNPOD_ID`
 - `RUNPOD_USER`
 
-`RUNPOD_AUTH_TOKEN` is a RunPod API key. `RUNPOD_ID` is the pod id. Before SSH, the workflow calls `GET https://api.runpod.io/v2/pods/$RUNPOD_ID` and reads `ssh.direct.host`, `ssh.direct.port`, and `ssh.direct.username`. That is the current public IP and mapped TCP port, so those values do not need to be stored as secrets. `RUNPOD_USER` is only a fallback if the API username is empty. `RUNPOD_SSH_KEY` is the private key.
+`RUNPOD_AUTH_TOKEN` is a RunPod API key. `RUNPOD_ID` is the pod id. Before SSH, the workflow calls `GET https://api.runpod.io/v2/pods/$RUNPOD_ID` and reads `ssh.direct.host`, `ssh.direct.port`, and `ssh.direct.username`. It also checks `runtime.ports` for the `tcp` mapping whose private port is `22`, and uses that public IP and port. HTTP ports use a different address and are ignored. `RUNPOD_USER` is only a fallback if the API username is empty. `RUNPOD_SSH_KEY` is the private key.
 
 Do not use the basic SSH proxy `ssh.runpod.io`. Deploy needs `ssh.direct` from the API, which is the public IP and mapped `22/tcp` port. If the deploy log says `Your SSH client doesn't support PTY`, the pod is only reachable through the proxy.
 
