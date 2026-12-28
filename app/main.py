@@ -93,7 +93,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Transcriber",
     description="Queues a phone recording and returns a speaker-labeled transcript.",
-    version="1.1.1",
+    version="1.1.2",
     lifespan=lifespan,
 )
 
